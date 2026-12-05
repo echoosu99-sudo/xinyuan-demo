@@ -1,0 +1,7 @@
+import React from 'react';
+export function RoleIcon({counselor=false}){return <svg width="38" height="44" viewBox="0 0 40 48" fill="none" aria-hidden="true"><circle cx="20" cy="12" r="8" fill="#193c3b"/><path d="M6 45V33c0-8 6-13 14-13s14 5 14 13v12" fill="#193c3b"/>{counselor?<path d="M20 30c-7-7-12 3 0 10 12-7 7-17 0-10Z" fill="#ffdc48"/>:<><rect x="12" y="27" width="16" height="17" rx="2" fill="#ffdc48"/><path d="M16 32h8M16 36h8M16 40h5" stroke="#193c3b" strokeWidth="1.5"/></>}</svg>}
+export function Badge({children}){return <span className={'badge '+(/已确认|成功|选定|愿意/.test(children)?'green':/失败|过期|关闭/.test(children)?'red':'')}>{children}</span>}
+export function Button({children,primary=false,...p}){return <button className={primary?'primary':''} {...p}>{children}</button>}
+export function Modal({title,children,onClose}){const ref=React.useRef();React.useEffect(()=>{ref.current.showModal();},[]);return <dialog ref={ref} onCancel={onClose}><div className="row"><h2>{title}</h2><Button onClick={onClose} aria-label="关闭弹窗">关闭</Button></div>{children}</dialog>}
+export function Empty({children}){return <div className="empty">{children}</div>}
+export function Receipt({r}){return <div className="receipt"><small>心能源 · 申请人测试回执</small><h2>{r.receipt?'预约已确认':'处理中'}</h2><dl><dt>预约代号</dt><dd>{r.id}</dd><dt>确认时间</dt><dd>{r.receipt?`${r.receipt.day} ${r.receipt.slot}`:'工作人员正在核实与协调'}</dd><dt>下一步安排</dt><dd>{r.receipt?'请按确认时段参加公益咨询，工作人员将与您核对具体参与方式。':'请等待工作人员联系。收到意向不代表预约已确认。'}</dd></dl><p className="muted">虚构演示数据 · 无真实通知</p></div>}
