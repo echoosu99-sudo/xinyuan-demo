@@ -1,0 +1,3 @@
+export const minutes=value=>{const[h,m]=value.split(':').map(Number);return h*60+m};
+export function exactWindow(value){const m=(value||'').match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})[–-](\d{2}:\d{2})$/);return m?{date:m[1],start:m[2],end:m[3]}:null}
+export function hasConflict(appointments,id,counselor,slot){const w=exactWindow(slot);if(!w||minutes(w.end)<=minutes(w.start))return true;return appointments.some(a=>{const x=a.confirmedWindow||exactWindow(a.confirmedTime);return a.id!==id&&a.status==='已确认'&&(a.confirmedCounselor===counselor||a.counselor===`咨询师 ${counselor}`)&&x?.date===w.date&&minutes(x.end)>minutes(w.start)&&minutes(x.start)<minutes(w.end)})}
