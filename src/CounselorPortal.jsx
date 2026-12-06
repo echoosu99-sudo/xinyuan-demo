@@ -1,3 +1,5 @@
+import WeekCalendar,{dateKey} from './WeekCalendar';
+import{exactWindow}from'./scheduleRules';
 import React, { useMemo, useState } from 'react';
 import { CalendarDays, Check, ChevronRight, Clock3, Inbox, Plus, Save, ShieldCheck, UserRound, X } from 'lucide-react';
 import { specialties } from './specialties';
@@ -63,6 +65,7 @@ export default function CounselorPortal({ counselorId, setCounselorId, counselor
     return { ...base, [key]: arr.includes(value) ? arr.filter(x => x !== value) : [...arr, value] };
   });
 
+  const calendarEvents={};for(let n=0;n<7;n++){const d=new Date(weekStart);d.setDate(d.getDate()+n);const key=dateKey(d);calendarEvents[key]=[];for(const [i,w]of(counselor.weeklyAvailability||[]).entries()){if(Number(w.day)===d.getDay())calendarEvents[key].push({id:'available-'+i,type:'availability',start:w.start,end:w.end,title:'参考可用',subtitle:counselor.id,availabilityIndex:i});}for(const a of confirmed){const w=a.confirmedWindow||exactWindow(a.confirmedTime);if(w?.date===key)calendarEvents[key].push({id:a.id,type:'confirmed',start:w.start,end:w.end,title:a.shortId+' · 已确认',subtitle:counselor.id});}for(const i of mine.filter(i=>i.status==='愿意承接')){const w=exactWindow(i.slot);if(w?.date===key&&!['已取消','已确认'].includes(appointments.find(a=>a.id===i.appointmentId)?.status))calendarEvents[key].push({id:i.id,type:'pending',start:w.start,end:w.end,title:i.card.code+' · 待确认',subtitle:'等待工作人员确认'});}}
   return <main className="main-content counselor-portal">
     <div className="cp-heading"><div><div className="eyebrow">COUNSELOR WORKSPACE</div><h1>咨询师工作台</h1><p>管理服务邀约、每周参考可用时间和个人专业档案。</p></div><label className="cp-switcher">当前账号<select value={counselor?.id || ''} onChange={e => { setCounselorId(e.target.value); setActiveInvite(null); setProfileDraft(null); }}>
       {counselors.map(c => <option key={c.id} value={c.id}>咨询师 {c.id}</option>)}
@@ -82,20 +85,7 @@ export default function CounselorPortal({ counselorId, setCounselorId, counselor
       <div className="cp-calendar-intro"><div><h2>我的日历</h2><p>每周参考可用时间与本周实际服务安排放在同一张日历中维护。</p></div><span className="cp-calendar-note"><Clock3 size={14}/>可用时间不等于已承接</span></div>
       <section className="panel cp-availability-panel">
         <div className="cp-calendar-week-head"><button className="cp-secondary" onClick={()=>setWeekOffset(x=>x-1)}>上一周</button><strong>{weekStart.getFullYear()} 年 {weekStart.getMonth()+1} 月 {weekStart.getDate()} 日 – {weekEnd.getMonth()+1} 月 {weekEnd.getDate()} 日</strong><button className="cp-secondary" onClick={()=>setWeekOffset(x=>x+1)}>下一周</button><span>每周参考时间会重复显示；具体预约以邀约及最终确认结果为准。</span></div>
-        <div className="cp-week-calendar">{[1,2,3,4,5,6,0].map(dayIndex => { const day=days[dayIndex];
-          const date = new Date(weekStart); date.setDate(date.getDate() + (dayIndex === 0 ? 6 : dayIndex - 1));
-          const dateKey = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
-          const weekly = (counselor.weeklyAvailability || []).map((x,index)=>({...x,index})).filter(x=>x.day===dayIndex);
-          const booked = confirmed.filter(a => (a.confirmedWindow?.date === dateKey) || ((a.confirmedTime || '').startsWith(dateKey)));
-          const pending = mine.filter(i => (i.status === '愿意承接') && ((i.slot || '').startsWith(dateKey)));
-          return <div className="cp-week-day" key={day}>
-            <div className="cp-week-day-head"><strong>{day}</strong><span>{date.getMonth()+1}/{date.getDate()}</span></div>
-            <div className="cp-week-day-section"><small>每周参考可用</small>{weekly.length ? weekly.map(x=><span className="cp-availability-chip" key={x.index}>{x.start}–{x.end}<button aria-label="删除可用时间" onClick={()=>removeAvailability(x.index)}><X size={11}/></button></span>) : <em>未设置</em>}</div>
-            <div className="cp-week-day-section actual"><small>本周服务安排</small>{booked.map(a=><span className="cp-calendar-booking" key={a.id}><b>{a.confirmedWindow?.start || '已安排'}{a.confirmedWindow?.end ? `–${a.confirmedWindow.end}` : ''}</b><i>{a.shortId} · {a.status}</i></span>)}{pending.map(i=><span className="cp-calendar-booking pending" key={i.id}><b>{i.slot.split(' ').slice(1).join(' ') || '时间待核对'}</b><i>{i.card.code} · 等待工作人员确认</i></span>)}{!booked.length && !pending.length && <em>暂无预约</em>}</div>
-          </div>;
-        })}</div>
-        <div className="cp-calendar-legend"><span><i className="availability"/>每周参考可用时间</span><span><i className="booking"/>已确认安排</span><span><i className="pending"/>承接意向待确认</span></div>
-        <div className="cp-section-heading cp-add-heading"><div><h3>更新每周参考时间</h3><p>新增或删除时段会同步更新工作人员端咨询师资源档案。</p></div></div>
+        <WeekCalendar wide week={weekStart} events={calendarEvents} onEvent={e=>{if(e.type==='availability'){if(window.confirm('删除这一每周参考可用时段？'))removeAvailability(e.availabilityIndex)}else{notify(e.title+' · '+e.start+'–'+e.end)}}}/><div className="cp-section-heading cp-add-heading"><div><h3>更新每周参考时间</h3><p>新增或删除时段会同步更新工作人员端咨询师资源档案。</p></div></div>
         <div className="cp-add-availability"><label>星期<select value={newDay} onChange={e=>setNewDay(e.target.value)}>{days.map((d,i)=><option value={i} key={d}>{d}</option>)}</select></label><label>开始<select value={newStart} onChange={e=>setNewStart(e.target.value)}>{timeOptions.map(t=><option key={t}>{t}</option>)}</select></label><label>结束<select value={newEnd} onChange={e=>setNewEnd(e.target.value)}>{timeOptions.map(t=><option key={t}>{t}</option>)}</select></label><button className="cp-primary" onClick={addAvailability}><Plus size={15}/>添加时段</button></div>
       </section>
     </section>}
@@ -113,3 +103,4 @@ export default function CounselorPortal({ counselorId, setCounselorId, counselor
     </section>}
   </main>;
 }
+

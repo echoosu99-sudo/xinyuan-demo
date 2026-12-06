@@ -1,3 +1,4 @@
+import WeekCalendar from './WeekCalendar';
 import {hasConflict} from './scheduleRules';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -72,7 +73,7 @@ export default function TimeManagement({
   const [dateValue, setDateValue] = useState('2026-12-07');
   const [timeRange, setTimeRange] = useState('08:00-20:00');
   const [draftWindows, setDraftWindows] = useState([]);
-  const [showInvitePanel, setShowInvitePanel] = useState(true);
+  const [coordinationOpen,setCoordinationOpen]=useState(false); const [showInvitePanel, setShowInvitePanel] = useState(true);
 
   const target = appointments.find(a => a.id === targetId) || firstActive;
   const savedWindows = useMemo(() => windowsFor(target), [target]);
@@ -134,14 +135,14 @@ export default function TimeManagement({
     });
 
     invitations.filter(i => i.status === '愿意承接' && i.slot).forEach(i => {
-      const w = parseExactWindow(i.slot);
+      if(['已取消','已确认'].includes(appointments.find(a=>a.id===i.appointmentId)?.status))return; const w = parseExactWindow(i.slot);
       if (!w || !map[w.date]) return;
       if (counselorFilter !== '全部咨询师' && i.counselorId !== counselorFilter) return;
-      add(w.date, { id: `invite-${i.id}`, type: 'invite', appointmentId: i.appointmentId, counselorId: i.counselorId, start: w.start, end: w.end, title: `${i.card?.code || '预约'} · 待确认`, subtitle: i.counselorId });
+      add(w.date, { id: `invite-${i.id}`, type: 'invite', appointmentCode:i.card?.code, appointmentId: i.appointmentId, counselorId: i.counselorId, start: w.start, end: w.end, title: `${i.card?.code || '预约'} · 待确认`, subtitle: i.counselorId });
     });
 
     if (target && !['已确认', '已取消'].includes(target.status)) {
-      savedWindows.forEach((w, i) => add(w.date, { id: `family-${target.id}-${i}`, type: 'family', appointmentId: target.id, start: w.start, end: w.end, title: `${target.shortId} 家庭意向`, subtitle: '可接受时间范围' }));
+      savedWindows.forEach((w, i) => add(w.date, { id: `family-${target.id}-${i}`, type: 'family', appointmentId: target.id, start: w.start, end: w.end, title: `${target.shortId} 家庭可约`, subtitle: '可接受时间范围' }));
     }
 
     Object.keys(map).forEach(date => { map[date] = assignLanes(map[date]); });
@@ -200,10 +201,10 @@ export default function TimeManagement({
     setDateValue(iso(next));
   };
 
-  return <div className="time-management-page">
+  return <div className={"time-management-page reference-calendar "+(coordinationOpen?"coordination-open":"")}>
     <div className="page-intro tm-page-intro">
       <div><div className="eyebrow">TIME & SCHEDULING</div><h1>时间管理</h1><p>在同一张周时间表中查看咨询师可用时间、家庭时间意向和预约安排。</p></div>
-      <div className="tm-date-controls">
+      <button className="sp-coordinate-toggle" onClick={()=>setCoordinationOpen(x=>!x)}>{coordinationOpen?"关闭协调":"预约协调"}</button><div className="tm-date-controls">
         <label><span>选择日期</span><input type="date" value={dateValue} onChange={e => setWeekFromDate(e.target.value)}/></label>
         <div className="tm-week-nav"><button aria-label="上一周" onClick={() => shiftWeek(-1)}><ChevronLeft size={16}/></button><strong>{weekLabel}</strong><button aria-label="下一周" onClick={() => shiftWeek(1)}><ChevronRight size={16}/></button><button className="tm-today" onClick={() => setWeekFromDate('2026-12-07')}>本周</button></div>
       </div>
@@ -212,7 +213,7 @@ export default function TimeManagement({
     <div className="tm-main-layout">
       <section className="panel tm-schedule-panel">
         <div className="tm-schedule-toolbar">
-          <div><div className="eyebrow">WEEKLY TIMETABLE</div><h2>周时间表</h2><p>点击预约查看该条记录；点击咨询师可用时段可筛选资源。</p></div>
+          <div><div className="eyebrow">WEEKLY TIMETABLE</div><h2>日程日历</h2><p>点击预约查看该条记录；点击咨询师可用时段可筛选资源。</p></div>
           <div className="tm-schedule-filters">
             <label><Users size={14}/><select value={counselorFilter} onChange={e => setCounselorFilter(e.target.value)}><option value="全部咨询师">全部咨询师</option>{counselors.map(c => <option key={c.id} value={c.id}>咨询师 {c.id}</option>)}</select></label>
             <label><Clock3 size={14}/><select aria-label="显示时间范围" value={timeRange} onChange={e => setTimeRange(e.target.value)}><option value="08:00-20:00">08:00–20:00</option><option value="09:00-18:00">09:00–18:00</option><option value="10:00-20:00">10:00–20:00</option><option value="13:00-20:00">13:00–20:00</option></select></label>
@@ -224,43 +225,7 @@ export default function TimeManagement({
           <span><i className="tm-legend-swatch confirmed"/>已确认预约</span>
           <span><i className="tm-legend-swatch pending"/>咨询师已反馈待确认</span>
         </div>
-        <div className="tm-grid-scroll">
-          <div className="tm-week-grid" style={{ '--hour-height': `${hourHeight}px`, '--grid-height': `${hourCount * hourHeight}px` }}>
-            <div className="tm-week-header"><div className="tm-time-head">时间</div>{weekDays.map(d => {
-              const date = iso(d); const count = (visibleEvents[date] || []).length;
-              return <div className="tm-day-header" key={date}><span>{dayNames[mondayIndex(date)]}</span><strong>{d.getDate()}</strong><small>{count} 个时段</small></div>;
-            })}</div>
-            <div className="tm-week-body">
-              <div className="tm-time-axis">{Array.from({ length: hourCount }, (_, i) => <div className="tm-hour-label" key={i} style={{ height: hourHeight }}>{minToTime(startMinute + i * 60)}</div>)}</div>
-              {weekDays.map(d => {
-                const date = iso(d);
-                const events = (visibleEvents[date] || []).filter(e => timeToMin(e.end) > startMinute && timeToMin(e.start) < endMinute);
-                const lanes = assignLanes(events);
-                return <div className="tm-day-track" key={date} style={{ height: hourCount * hourHeight }}>
-                  {Array.from({ length: hourCount }, (_, i) => <div className="tm-hour-line" key={i} style={{ top: i * hourHeight }}/>) }
-                  {lanes.map(event => {
-                    const clippedStart = Math.max(timeToMin(event.start), startMinute);
-                    const clippedEnd = Math.min(timeToMin(event.end), endMinute);
-                    const top = ((clippedStart - startMinute) / 60) * hourHeight;
-                    const height = Math.max(25, ((clippedEnd - clippedStart) / 60) * hourHeight - 2);
-                    const width = 100 / event.laneCount;
-                    return <button
-                      key={event.id}
-                      className={`tm-grid-event ${event.type}`}
-                      style={{ top, height, left: `${event.lane * width}%`, width: `${width}%` }}
-                      title={`${event.title} · ${event.start}–${event.end}`}
-                      onClick={() => {
-                        if (event.counselorId) setCounselorFilter(event.counselorId);
-                        if (event.appointmentId) setTargetId(event.appointmentId);
-                      }}
-                    ><strong>{event.start}–{event.end}</strong><span>{event.title}</span>{height > 48 && <small>{event.subtitle}</small>}</button>;
-                  })}
-                </div>;
-              })}
-            </div>
-          </div>
-        </div>
-        <div className="tm-schedule-foot"><span>时间轴按小时显示；具体承接以咨询师回复和工作人员最终确认为准。</span><button className="btn btn-ghost btn-sm" onClick={() => { setCounselorFilter('全部咨询师'); setTimeRange('08:00-20:00'); }}>重置视图</button></div>
+        <WeekCalendar wide overview={counselorFilter === '全部咨询师'} week={week} events={visibleEvents} start={startMinute} end={endMinute} onEvent={event=>{if(event.counselorId)setCounselorFilter(event.counselorId);if(event.appointmentId){setTargetId(event.appointmentId);setCoordinationOpen(true)}}}/><div className="tm-schedule-foot"><span>时间轴按小时显示；具体承接以咨询师回复和工作人员最终确认为准。</span><button className="btn btn-ghost btn-sm" onClick={() => { setCounselorFilter('全部咨询师'); setTimeRange('08:00-20:00'); }}>重置视图</button></div>
       </section>
 
       <aside className="tm-coordination-panel">
