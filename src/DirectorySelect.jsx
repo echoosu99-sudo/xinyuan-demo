@@ -1,0 +1,11 @@
+﻿import React,{useEffect,useId,useRef,useState}from'react';
+import{ChevronDown}from'lucide-react';
+export default function DirectorySelect({label,placeholder,value,options,onChange}){
+ const[open,setOpen]=useState(false),[active,setActive]=useState(0),[right,setRight]=useState(false);const ref=useRef(null),listRef=useRef(null),id=useId();const items=[{value:'',label:placeholder},...options];
+ useEffect(()=>{const close=e=>{if(!ref.current?.contains(e.target))setOpen(false)};document.addEventListener('pointerdown',close);return()=>document.removeEventListener('pointerdown',close)},[]);
+ useEffect(()=>{if(open)listRef.current?.children[active]?.scrollIntoView({block:'nearest'})},[active,open]);
+ function show(){setActive(Math.max(0,items.findIndex(o=>o.value===value)));setRight(ref.current.getBoundingClientRect().left+240>window.innerWidth-12);setOpen(true)}
+ function choose(option){onChange(option.value);setOpen(false);ref.current.querySelector('button').focus()}
+ function key(e){if(e.key==='Escape'){setOpen(false);return}if(e.key==='Tab'){setOpen(false);return}if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();if(!open){show();return}setActive(n=>e.key==='Home'?0:e.key==='End'?items.length-1:Math.max(0,Math.min(items.length-1,n+(e.key==='ArrowDown'?1:-1))));return}if(e.key==='Enter'||e.key===' '){e.preventDefault();open?choose(items[active]):show()}}
+ return <div className="directory-select" ref={ref}><button type="button" role="combobox" aria-label={label} aria-expanded={open} aria-controls={id} aria-haspopup="listbox" aria-activedescendant={open?id+'-'+active:undefined} onKeyDown={key} onClick={()=>open?setOpen(false):show()} className={'directory-chip '+(value?'yellow':'')}><span>{items.find(o=>o.value===value)?.label||placeholder}</span><ChevronDown size={14}/></button>{open&&<div className={'directory-select-menu '+(right?'align-right':'')} id={id} role="listbox" aria-label={label+'选项'} ref={listRef}>{items.map((option,i)=><div role="option" aria-selected={option.value===value} id={id+'-'+i} key={option.value} className={active===i?'active':''} onPointerMove={()=>setActive(i)} onMouseDown={e=>e.preventDefault()} onClick={()=>choose(option)}>{option.label}</div>)}</div>}</div>
+}
