@@ -1,3 +1,5 @@
+import GroupCoordination from './GroupCoordination';
+import ParentPerspectiveFields,{awarenessOptions,consultationOptions,concernOptions} from './ParentPerspectiveFields';
 import RoleEntry from './RoleEntry';
 import {hasConflict} from './scheduleRules';
 import CounselorDirectory from './CounselorDirectory';
@@ -138,17 +140,17 @@ const initialCounselors = [
 
 const statusStyles = {
   '待首次联系': 'amber', '需求核实中': 'blue', '待人工匹配': 'violet', '咨询师协调中': 'blue',
-  '待家长确认': 'amber', '已确认': 'green', '已取消': 'gray'
+  '等待咨询师认领':'blue','认领协调中':'blue', '待家长确认': 'amber', '已确认': 'green', '已取消': 'gray'
 };
 
 const publicStatusMap = {
   '待首次联系': '已收到预约意向', '需求核实中': '工作人员正在联系您', '待人工匹配': '正在安排服务',
-  '咨询师协调中': '正在协调服务安排', '待家长确认': '等待您确认预约安排', '已确认': '预约已确认', '已取消': '原预约已取消'
+  '等待咨询师认领':'正在协调','认领协调中':'正在协调', '咨询师协调中': '正在协调服务安排', '待家长确认': '等待您确认预约安排', '已确认': '预约已确认', '已取消': '原预约已取消'
 };
 
 const waitingPartyMap = {
   '待首次联系': '工作人员', '需求核实中': '工作人员', '待人工匹配': '工作人员',
-  '咨询师协调中': '咨询师（由工作人员跟进）', '待家长确认': '家长', '已确认': '已完成', '已取消': '已结束'
+  '等待咨询师认领':'咨询师（由工作人员跟进）','认领协调中':'工作人员', '咨询师协调中': '咨询师（由工作人员跟进）', '待家长确认': '家长', '已确认': '已完成', '已取消': '已结束'
 };
 
 function waitingPartyFor(status) {
@@ -241,15 +243,15 @@ function getFamilyProgress(appointment) {
     '待首次联系': 0,
     '需求核实中': 0,
     '待人工匹配': 1,
-    '咨询师协调中': 1,
+    '咨询师协调中': 1, '等待咨询师认领':1,'认领协调中':1,
     '待家长确认': 3,
     '已确认': 4
   };
   const stage = stageByStatus[appointment.status] ?? 0;
   const steps = [
-    { title: '已收到预约意向', detail: appointment.submittedAt },
-    { title: '工作人员联系与核实', detail: appointment.status === '需求核实中' ? '工作人员正在通过电话核实预约信息' : stage >= 1 ? '已完成联系与信息核实' : '工作人员将通过预留电话与您联系' },
-    { title: '协调服务安排', detail: appointment.status === '待人工匹配' ? '机构正在安排服务' : appointment.status === '咨询师协调中' ? '机构正在协调服务安排' : stage >= 2 ? '已完成服务时间协调' : '等待前序环节完成' },
+    { title: appointment.submittedBy==='parent'&&appointment.status==='待首次联系'?'已提交，等待工作人员审核':'已收到预约意向', detail: appointment.submittedAt },
+    { title: appointment.submittedBy==='parent'||appointment.groupPosts?.length?'工作人员审核信息':'工作人员联系与核实', detail: appointment.submittedBy==='parent'||appointment.groupPosts?.length?(stage>=1?'工作人员已完成预约信息审核':'等待工作人员审核预约信息'):(appointment.status === '需求核实中' ? '工作人员正在通过电话核实预约信息' : stage >= 1 ? '已完成联系与信息核实' : '工作人员将通过预留电话与您联系') },
+    { title: '协调服务安排', detail: appointment.status === '待人工匹配' ? '机构正在安排服务' : ['咨询师协调中','等待咨询师认领','认领协调中'].includes(appointment.status) ? '工作人员正在协调服务安排' : stage >= 2 ? '已完成服务时间协调' : '等待前序环节完成' },
     { title: '预约结果反馈', detail: stage >= 4 ? '已完成最终安排确认' : appointment.status === '待家长确认' ? '工作人员已向您反馈安排，请按电话沟通确认' : '协调完成后，工作人员将向您反馈' },
     { title: '预约已确认', detail: appointment.status === '已确认' ? '请按照工作人员电话告知的安排参加服务' : '等待最终确认' }
   ];
@@ -273,7 +275,7 @@ function App() {
   const [toast, setToast] = useState('');
   const [showNewAppointment, setShowNewAppointment] = useState(false);
   const [familyTab, setFamilyTab] = useState('home');
-  const [familyForm, setFamilyForm] = useState({ name: '', relation: '家长', callbackTime: '', callbackStart: '', callbackEnd: '', phone: '', age: '', family: '', history: '', date: '', startTime: '', endTime: '', alternatives: [], flexibility: '', consent: false });
+  const [familyForm, setFamilyForm] = useState({ childAlias:'',childAwareness:'',consultationIntent:'',parentConcerns:[],parentSupplement:'', name: '', relation: '家长', callbackTime: '', callbackStart: '', callbackEnd: '', phone: '', age: '', family: '', history: '', date: '', startTime: '', endTime: '', alternatives: [], flexibility: '', consent: false });
   const [createdId, setCreatedId] = useState('');
   const [lookupId, setLookupId] = useState('');
   const [lookupPhone, setLookupPhone] = useState('');
@@ -299,7 +301,7 @@ function App() {
     const matchesFilter = filter === '全部' || a.status === filter;
     const matchesWaiting = waitingFilter === '全部' || waitingPartyFor(a.status) === waitingFilter;
     const matchesMetric = metricFilter === '全部'
-      || (metricFilter === '协调处理中' && ['待人工匹配', '咨询师协调中'].includes(a.status))
+      || (metricFilter === '协调处理中' && ['待人工匹配', '咨询师协调中','等待咨询师认领','认领协调中'].includes(a.status))
       || a.status === metricFilter;
     return matchesSearch && matchesFilter && matchesWaiting && matchesMetric;
   }), [appointments, search, filter, waitingFilter, metricFilter]);
@@ -418,6 +420,8 @@ function App() {
 
   const submitFamilyForm = (e) => {
     e.preventDefault();
+    if(!familyForm.childAlias.trim()||!awarenessOptions.includes(familyForm.childAwareness)||!consultationOptions.includes(familyForm.consultationIntent)){notify('请填写孩子称呼，并选择知情与意愿及咨询形式意向');return;}
+    if(!Array.isArray(familyForm.parentConcerns)||!familyForm.parentConcerns.length||familyForm.parentConcerns.length>3||familyForm.parentConcerns.some(v=>!concernOptions.includes(v))||(familyForm.parentConcerns.includes('还不确定，想先沟通')&&familyForm.parentConcerns.length>1)){notify('请按您的观察选择 1 至 3 项主要关切');return;}
     const requestedWindows = [{ date: familyForm.date, start: familyForm.startTime, end: familyForm.endTime }, ...familyForm.alternatives.filter(item => item.date).map(item => ({ date: item.date, start: item.start, end: item.end }))];
     if (requestedWindows.some(w => !w.date || !w.start || !w.end || w.end <= w.start)) { notify('请检查预约日期和时间范围，结束时间必须晚于开始时间'); return; }
     if ((familyForm.callbackStart && !familyForm.callbackEnd) || (!familyForm.callbackStart && familyForm.callbackEnd) || (familyForm.callbackStart && familyForm.callbackEnd <= familyForm.callbackStart)) { notify('请完整填写方便接听电话的起止时间'); return; }
@@ -430,7 +434,8 @@ function App() {
     const id = `XY${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}${String(new Date().getDate()).padStart(2, '0')}-${nextNum}`;
     const phoneDigits = familyForm.phone.replace(/\D/g, '');
     const newAppt = {
-      id, shortId: `A${nextNum}`, name: familyForm.name, relation: familyForm.relation,
+      id, shortId: `A${nextNum}`, name: familyForm.name, relation: '家长',
+      childAlias:familyForm.childAlias.trim(),submittedBy:'parent',childAwareness:familyForm.childAwareness,consultationIntent:familyForm.consultationIntent,parentConcerns:[...familyForm.parentConcerns],parentSupplement:familyForm.parentSupplement.trim(),
       phone: phoneDigits.length >= 4 ? `${phoneDigits.slice(0, 3)}****${phoneDigits.slice(-4)}` : familyForm.phone,
       phoneLast4: phoneDigits.slice(-4), age: familyForm.age, family: familyForm.family || '未填写', history: familyForm.history || '未填写',
       callbackTime: familyForm.callbackStart && familyForm.callbackEnd ? `${familyForm.callbackStart}–${familyForm.callbackEnd}` : '未指定',
@@ -439,7 +444,7 @@ function App() {
       preferredSlots: requestedSlots,
       flexibility: familyForm.flexibility, serviceNeed: '', serviceFormat: '待确认',
       submittedAt: new Date().toLocaleString('zh-CN', { hour12: false }).replaceAll('/', '-'), status: '待首次联系', owner: '待分配',
-      publicStatus: '已收到预约意向', nextAction: '电话联系家长，核实服务需求与时间偏好', counselor: null, originalId: familyRebookFrom,
+      publicStatus: '已提交，等待工作人员审核', nextAction: '电话联系家长，核实服务需求与时间偏好', counselor: null, originalId: familyRebookFrom,
       events: [{ title: '预约意向已提交', detail: familyRebookFrom ? `重新预约，关联原预约 ${familyRebookFrom}` : '家庭端提交预约信息', time: '刚刚', done: true }], logs: []
     };
     setAppointments(prev => [newAppt, ...prev]);
@@ -462,6 +467,7 @@ function App() {
     setFamilyRebookFrom(appointment.id);
     setFamilyForm(prev => ({
       ...prev,
+      childAlias:appointment.childAlias||'',childAwareness:'',consultationIntent:'',parentConcerns:[],parentSupplement:'',
       name: appointment.name,
       relation: appointment.relation,
       callbackTime: '',
@@ -495,83 +501,14 @@ function App() {
     notify('原预约已取消，请重新提交预约意向');
   };
 
-  const renderStaffDetail = () => (
-    <div className="detail-layout">
-      <section className="panel detail-main">
-        <div className="detail-heading">
-          <div>
-            <div className="eyebrow">预约详情 / {selected.shortId}</div>
-            <h2>{selected.name} <span className="muted-name">· {selected.relation}</span></h2>
-            <div className="detail-meta"><span><Phone size={14}/>{selected.phone}</span><span><CalendarDays size={14}/>{selected.submittedAt}</span><span><UserRound size={14}/>{selected.owner}</span></div>
-          </div>
-          <StatusPill status={selected.status}/>
-        </div>
-        <div className="workflow-summary">
-          <div className="workflow-summary-item"><span>当前等待对象</span><strong>{waitingPartyFor(selected.status)}</strong></div>
-          <div className="workflow-summary-item owner-control"><span>当前负责人</span><select value={selected.owner || '待分配'} onChange={e => updateAppointment(selected.id, a => ({ ...a, owner: e.target.value }))}><option>待分配</option><option>林老师</option><option>周老师</option></select></div>
-          <div className="workflow-summary-item workflow-next"><span>下一步待办</span><strong>{selected.nextAction}</strong></div>
-        </div>
-        <div className="detail-section">
-          <div className="section-title-row"><h3>处理进度</h3><span className="small-muted">按实际业务节点记录</span></div>
-          <div className="timeline">
-            {selected.events.map((event, i) => <div className={`timeline-item ${event.done ? 'done' : 'pending'}`} key={`${event.title}-${i}`}>
-              <div className="timeline-marker">{event.done ? <Check size={13}/> : <CircleDot size={13}/>}</div>
-              <div className="timeline-copy"><div className="timeline-title">{event.title}</div><div className="timeline-detail">{event.detail}</div></div>
-              <div className="timeline-time">{event.time}</div>
-            </div>)}
-          </div>
-        </div>
-        <div className="detail-section info-grid-wrap">
-          <div className="section-title-row"><h3>预约基本信息</h3><span className="small-muted">内部可见 · 按权限访问</span></div>
-          <div className="info-grid">
-            <div className="info-cell"><span>服务对象年龄段</span><strong>{selected.age}</strong></div>
-            <div className="info-cell"><span>方便接听电话</span><strong>{selected.callbackTime || '未指定'}</strong></div>
-            <div className="info-cell"><span>家庭基本结构</span><strong>{selected.family}</strong></div>
-            <div className="info-cell"><span>既往相关就诊经历</span><strong>{selected.history}</strong></div>
-            <div className="info-cell"><span>首选日期</span><strong>{selected.preferredDate || '待沟通'}</strong></div>
-            <div className="info-cell"><span>可接受时段</span><strong>{(selected.preferredWindows || []).map(formatSeedWindow).join('；') || selected.preferredSlots?.join('、') || '待沟通'}</strong></div>
-            <div className="info-cell"><span>时间灵活度</span><strong>{selected.flexibility || '待沟通'}</strong></div>
-          </div>
-          <div className="privacy-note"><ShieldCheck size={15}/> 家庭结构及既往就诊经历属于敏感信息，不自动进入咨询师摘要；仅由授权工作人员按服务需要查看。</div>
-        </div>
-        <div className="detail-section">
-          <div className="section-title-row"><h3>电话联系记录</h3><span className="small-muted">不记录通话录音</span></div>
-          <div className="log-list">
-            {selected.logs.length ? selected.logs.map((log, i) => <div className="log-item" key={i}><div className="log-icon"><Phone size={14}/></div><div className="log-content"><div className="log-top"><strong>{log.type}</strong><span>{log.time}</span></div><p>{log.result}</p></div></div>) : <div className="empty-inline">暂时没有联系记录</div>}
-          </div>
-          <div className="log-entry"><textarea value={logText} onChange={e => setLogText(e.target.value)} placeholder="记录必要的联系结果、对方反馈及下一步待办……" rows={3}/><button className="btn btn-primary btn-sm" onClick={saveContactLog} disabled={!logText.trim()}><Plus size={15}/>添加记录</button></div>
-        </div>
-      </section>
-      <aside className="detail-side">{selected.status==='已确认'&&(!selected.confirmedCounselor||!(selected.confirmedWindow||parseExactWindow(selected.confirmedTime)))&&<section className="panel confirmation-repair"><h3>请补全人选与时间确认</h3><p>这条记录尚无完整的最终人选与时间，不能作为有效安排。恢复协调后可继续发送邀约。</p><button className="btn btn-primary" onClick={()=>{updateAppointment(selected.id,a=>({...addEvent(a,'咨询师协调中','修正缺少人选和时间的确认记录，恢复邀约协调'),confirmedCounselor:null,confirmedWindow:null,confirmedTime:null}));notify('已恢复协调，请预览脱敏卡并发出邀约')}}>恢复邀约协调</button></section>}<StaffInvites appointment={selected} counselors={counselors} invitations={invitations} setInvitations={setInvitations} overlaps={counselorTimeMatches} notify={notify} onSent={()=>updateAppointment(selected.id,a=>({...addEvent(a,'咨询师协调中','已向咨询师发出脱敏邀约'),nextAction:'等待受邀咨询师回复实际可接时段'}))} confirm={(i)=>{if(i.status!=='愿意承接'||!i.slot||['已取消','已确认'].includes(selected.status))return;if(hasConflict(appointments,selected.id,i.counselorId,i.slot)){notify('时段冲突，请重新协调');return;}updateAppointment(selected.id,a=>({...addEvent(a,'已确认','工作人员核对并确认人选与时间'),counselor:'咨询师 '+i.counselorId,confirmedCounselor:i.counselorId,confirmedTime:i.slot,confirmedWindow:parseExactWindow(i.slot)}));setInvitations(prev=>prev.map(v=>v.appointmentId===selected.id?{...v,status:v.id===i.id?'已选定':'未选定'}:v));notify('已确认，家庭端可查询结果');}}/>
-        <section className="panel action-card">
-          <div className="side-card-title"><div><div className="eyebrow">NEXT ACTION</div><h3>下一步待办</h3></div><div className="side-icon"><ListChecks size={18}/></div></div>
-          <p className="next-action-text">{selected.nextAction}</p>
-          {selected.status !== '已确认' && selected.status !== '已取消' ? <button className="btn btn-primary full" onClick={advanceStatus}>{['待首次联系','需求核实中'].includes(selected.status)?'推进至下一阶段':selected.status==='待人工匹配'?'筛选咨询师候选':'查看邀约确认要求'}<ArrowRight size={16}/></button> : <div className="completed-banner"><CheckCircle2 size={16}/>{selected.status === '已确认' ? '预约流程已完成' : '该预约已结束'}</div>}
-          <div className="action-hint">推进状态仅用于模拟业务操作。真实系统中应按角色权限和业务规则控制。</div>
-        </section>
-        <section className="panel match-card">
-          <div className="side-card-title"><div><div className="eyebrow">COUNSELOR MATCHING</div><h3>咨询师匹配</h3></div><div className="side-icon lavender"><HeartHandshake size={18}/></div></div>
-          <p className="side-description">需求由工作人员电话核实并结构化记录。系统按机构确认的规则筛选候选人，不读取家长原始描述，不使用 AI 推断病情或自动分配。</p>
-          <div className="matching-preferences"><span>当前家庭可接受时间</span><div>{(selected.preferredWindows || []).length ? selected.preferredWindows.map((w, i) => <span className="preference-chip" key={i}>{formatSeedWindow(w)}</span>) : <small>尚未提供时间偏好</small>}</div></div>
-          <button className="btn btn-primary full" onClick={() => openMatching(selected.id)}><Activity size={15}/>在本预约中筛选咨询师</button>
-          <button className="btn btn-outline full tm-open-link" onClick={() => { setTimeTargetId(selected.id); setPage('time'); }}><CalendarClock size={15}/>查看时间交集与邀约反馈</button>
-          {selected.candidateShortlist?.length > 0 && <div className="saved-shortlist"><strong>已加入待联系名单</strong>{selected.candidateShortlist.map((item,i)=><div key={`${item.counselor}-${i}`}><span>咨询师 {item.counselor}</span><em className="shortlist-state">{item.status}</em></div>)}</div>}
-        </section>
-        <section className="panel public-card">
-          <div className="side-card-title"><div><div className="eyebrow">FAMILY VIEW</div><h3>家庭端可见状态</h3></div><Smartphone size={18} className="muted-icon"/></div>
-          <div className="public-status-box"><span>当前反馈</span><strong>{selected.publicStatus}</strong></div>
-          <p className="action-hint">内部评估、咨询师筛选和工作人员备注不会展示给家庭。</p>
-        </section>
-      </aside>
-    </div>
-  );
+  const renderStaffDetail = () => <GroupCoordination key={selected.id} appointment={selected} counselors={counselors} appointments={appointments} onUpdate={updater=>updateAppointment(selected.id,updater)} notify={notify}/>;
 
   const renderOverview = () => (
     <>
       <div className="page-intro"><div><div className="eyebrow">WORKSPACE / OVERVIEW</div><h1>预约工作台</h1><p>集中查看预约进度，及时处理待办事项。</p></div><button className="btn btn-primary" onClick={() => setShowNewAppointment(true)}><Plus size={17}/>新建预约记录</button></div>
       <div className="metric-grid">
         <button className={`metric-card metric-card-button ${metricFilter === '待首次联系' ? 'active' : ''}`} onClick={() => applyMetricFilter('待首次联系')}><div className="metric-top"><span>待首次联系</span><div className="metric-icon amber-bg"><Phone size={17}/></div></div><strong>{appointments.filter(a => a.status === '待首次联系').length.toString().padStart(2, '0')}</strong><small>需要工作人员电话联系 · 点击查看</small></button>
-        <button className={`metric-card metric-card-button ${metricFilter === '协调处理中' ? 'active' : ''}`} onClick={() => applyMetricFilter('协调处理中')}><div className="metric-top"><span>协调处理中</span><div className="metric-icon blue-bg"><RefreshCw size={17}/></div></div><strong>{appointments.filter(a => ['待人工匹配', '咨询师协调中'].includes(a.status)).length.toString().padStart(2, '0')}</strong><small>人工匹配及时间协调 · 点击查看</small></button>
+        <button className={`metric-card metric-card-button ${metricFilter === '协调处理中' ? 'active' : ''}`} onClick={() => applyMetricFilter('协调处理中')}><div className="metric-top"><span>协调处理中</span><div className="metric-icon blue-bg"><RefreshCw size={17}/></div></div><strong>{appointments.filter(a => ['待人工匹配', '咨询师协调中'].includes(a.status)).length.toString().padStart(2, '0')}</strong><small>审核发群及认领协调 · 点击查看</small></button>
         <button className={`metric-card metric-card-button ${metricFilter === '待家长确认' ? 'active' : ''}`} onClick={() => applyMetricFilter('待家长确认')}><div className="metric-top"><span>待家长确认</span><div className="metric-icon violet-bg"><MessageSquareText size={17}/></div></div><strong>{appointments.filter(a => a.status === '待家长确认').length.toString().padStart(2, '0')}</strong><small>需要反馈最终安排 · 点击查看</small></button>
         <button className={`metric-card metric-card-button ${metricFilter === '已确认' ? 'active' : ''}`} onClick={() => applyMetricFilter('已确认')}><div className="metric-top"><span>已确认预约</span><div className="metric-icon green-bg"><CheckCircle2 size={17}/></div></div><strong>{appointments.filter(a => a.status === '已确认').length.toString().padStart(2, '0')}</strong><small>已完成预约确认 · 点击查看</small></button>
       </div>
@@ -732,19 +669,9 @@ function App() {
       {familyTab === 'form' && <div className="family-form-page"><button className="back-link" onClick={() => {setFamilyTab('home');setFamilyRebookFrom(null)}}><ArrowLeft size={16}/>返回首页</button><div className="family-page-title"><div className="eyebrow">APPOINTMENT REQUEST</div><h1>预约意向登记</h1><p>请填写以下基本信息，工作人员将在收到后与您联系。</p></div>
         {familyRebookFrom && <div className="rebook-banner"><RefreshCw size={17}/><div><strong>重新预约</strong><span>原预约 {familyRebookFrom} 已取消，请填写新的预约意向。</span></div></div>}
         <form className="family-form" onSubmit={submitFamilyForm}>
-          <div className="form-section-title"><span>01</span><div><strong>联系人信息</strong><small>用于工作人员联系与预约确认</small></div></div>
-          <label>联系人姓名 <em>*</em><input required value={familyForm.name} onChange={e => setFamilyForm({...familyForm, name: e.target.value})} placeholder="请输入联系人姓名"/></label>
-          <label>与服务对象的关系<select value={familyForm.relation} onChange={e => setFamilyForm({...familyForm, relation: e.target.value})}><option>家长</option><option>其他监护人</option><option>本人</option><option>其他</option></select></label>
-          <label>联系电话 <em>*</em><input required inputMode="tel" pattern="[0-9+() -]{7,20}" value={familyForm.phone} onChange={e => setFamilyForm({...familyForm, phone: e.target.value})} placeholder="请输入可联系的电话号码"/></label>
-          <fieldset className="family-callback-field"><legend>方便接听电话的时间 <small className="optional-label">选填</small></legend><div className="family-time-pair"><label><span>开始时间</span><input type="time" value={familyForm.callbackStart} onChange={e => setFamilyForm({...familyForm, callbackStart: e.target.value})}/></label><label><span>结束时间</span><input type="time" value={familyForm.callbackEnd} onChange={e => setFamilyForm({...familyForm, callbackEnd: e.target.value})}/></label></div></fieldset>
-
-          <div className="form-section-title"><span>02</span><div><strong>服务对象基本情况</strong><small>部分信息为选填，仅用于服务准备</small></div></div>
+          <div className="form-section-title"><span>01</span><div><strong>预约基本信息</strong><small>请填写孩子的小名或代号与可约时间</small></div></div>
+          <label>孩子称呼／代号 <em>*</em><input required value={familyForm.childAlias} onChange={e=>setFamilyForm({...familyForm,childAlias:e.target.value})} placeholder="可填写小名或代号"/></label>
           <label>服务对象年龄段 <em>*</em><select required value={familyForm.age} onChange={e => setFamilyForm({...familyForm, age: e.target.value})}><option value="">请选择年龄段</option><option>6–11岁</option><option>12–15岁</option><option>16–18岁</option><option>其他</option></select></label>
-          <label>家庭基本结构 <small className="optional-label">选填</small><select value={familyForm.family} onChange={e => setFamilyForm({...familyForm, family: e.target.value})}><option value="">暂不填写</option><option>双亲共同照护</option><option>单亲照护</option><option>祖辈或其他亲属主要照护</option><option>其他</option></select></label>
-          <label>是否有过心理咨询或精神心理科就诊经历 <small className="optional-label">选填</small><select value={familyForm.history} onChange={e => setFamilyForm({...familyForm, history: e.target.value})}><option value="">暂不填写</option><option>有</option><option>没有</option><option>不方便填写</option></select></label>
-          <div className="sensitive-note"><ShieldCheck size={16}/><p>家庭结构及既往就诊经历属于敏感信息，均为选填。不会自动向咨询师展示，工作人员仅在必要时按权限查看。</p></div>
-
-          <div className="form-section-title"><span>03</span><div><strong>预约时间偏好</strong><small>提供多个可接受时间，有助于工作人员协调安排</small></div></div>
           <label>首选预约日期 <em>*</em><input required type="date" min={localDateISO()} value={familyForm.date} onChange={e => setFamilyForm({...familyForm, date: e.target.value})}/></label>
           <div className="family-time-pair"><label>首选开始时间 <em>*</em><input required type="time" value={familyForm.startTime} onChange={e => setFamilyForm({...familyForm, startTime: e.target.value})}/></label><label>首选结束时间 <em>*</em><input required type="time" value={familyForm.endTime} onChange={e => setFamilyForm({...familyForm, endTime: e.target.value})}/></label></div>
           <div className="alternative-times-field">
@@ -758,11 +685,19 @@ function App() {
             {familyForm.alternatives.length === 0 && <p className="field-hint">可以补充其他日期及具体起止时间，方便工作人员比较时间交集。</p>}
           </div>
           <label>时间灵活程度 <em>*</em><select required value={familyForm.flexibility} onChange={e => setFamilyForm({...familyForm, flexibility: e.target.value})}><option value="">请选择</option><option>固定时间</option><option>同日可调整</option><option>日期可调整</option><option>较灵活，可协商</option></select></label>
+
+          <ParentPerspectiveFields value={familyForm} onChange={setFamilyForm}/>
+          <div className="form-section-title"><span>02</span><div><strong>联系与查询信息</strong><small>沿用预留电话联系与预约进度查询</small></div></div>
+          <label>联系人姓名 <em>*</em><input required value={familyForm.name} onChange={e => setFamilyForm({...familyForm, name: e.target.value})} placeholder="请输入联系人姓名"/></label>
+          <p className="field-hint">本次申请记录为家长代填，后续由工作人员核实。</p>
+          <label>联系电话 <em>*</em><input required inputMode="tel" pattern="[0-9+() -]{7,20}" value={familyForm.phone} onChange={e => setFamilyForm({...familyForm, phone: e.target.value})} placeholder="请输入可联系的电话号码"/></label>
+          <fieldset className="family-callback-field"><legend>方便接听电话的时间 <small className="optional-label">选填</small></legend><div className="family-time-pair"><label><span>开始时间</span><input type="time" value={familyForm.callbackStart} onChange={e => setFamilyForm({...familyForm, callbackStart: e.target.value})}/></label><label><span>结束时间</span><input type="time" value={familyForm.callbackEnd} onChange={e => setFamilyForm({...familyForm, callbackEnd: e.target.value})}/></label></div></fieldset>
+
           <div className="consent-box"><label className="consent-label"><input type="checkbox" required checked={familyForm.consent} onChange={e => setFamilyForm({...familyForm, consent: e.target.checked})}/><span>我已阅读信息使用说明，并同意机构为预约联系及服务协调处理上述必要信息。</span></label><small>请勿提交详细心理经历、诊断、用药或病历资料。</small></div>
           <button className="btn btn-primary family-submit" type="submit">提交预约意向<ArrowRight size={17}/></button>
         </form>
       </div>}
-      {familyTab === 'success' && <div className="family-result-page"><div className="success-illustration"><div><Check size={34}/></div></div><div className="eyebrow">REQUEST RECEIVED</div><h1>预约意向已提交</h1><p>工作人员将在核实信息后通过电话与您联系，请留意来电。</p><div className="request-number"><span>预约编号</span><strong>{createdId}</strong><button onClick={() => {navigator.clipboard?.writeText(createdId);notify('预约编号已复制')}}>复制</button></div><div className="public-progress-card"><div className="progress-line"><span className="progress-check"><Check size={13}/></span><div><strong>已收到预约意向</strong><small>工作人员将尽快联系您</small></div></div><div className="progress-line inactive"><span className="progress-hollow"/><div><strong>工作人员联系与核实</strong><small>工作人员将通过预留电话与您联系</small></div></div><div className="progress-line inactive"><span className="progress-hollow"/><div><strong>协调服务安排</strong><small>后续进度将在查询页面更新</small></div></div></div><button className="btn btn-primary full" onClick={() => {setLookupId(createdId);setLookupPhone(familyForm.phone.slice(-4));setFamilyTab('lookup');setLookupResult(null)}}>查看预约进度</button><button className="btn btn-text full" onClick={() => setFamilyTab('home')}>返回首页</button></div>}
+      {familyTab === 'success' && <div className="family-result-page"><div className="success-illustration"><div><Check size={34}/></div></div><div className="eyebrow">REQUEST RECEIVED</div><h1>已提交，等待工作人员审核</h1><p>工作人员将在核实信息后通过电话与您联系，请留意来电。</p><div className="request-number"><span>预约编号</span><strong>{createdId}</strong><button onClick={() => {navigator.clipboard?.writeText(createdId);notify('预约编号已复制')}}>复制</button></div><div className="public-progress-card"><div className="progress-line"><span className="progress-check"><Check size={13}/></span><div><strong>已提交，等待工作人员审核</strong><small>工作人员将尽快联系您</small></div></div><div className="progress-line inactive"><span className="progress-hollow"/><div><strong>工作人员联系与核实</strong><small>工作人员将通过预留电话与您联系</small></div></div><div className="progress-line inactive"><span className="progress-hollow"/><div><strong>协调服务安排</strong><small>后续进度将在查询页面更新</small></div></div></div><button className="btn btn-primary full" onClick={() => {setLookupId(createdId);setLookupPhone(familyForm.phone.slice(-4));setFamilyTab('lookup');setLookupResult(null)}}>查看预约进度</button><button className="btn btn-text full" onClick={() => setFamilyTab('home')}>返回首页</button></div>}
       {familyTab === 'lookup' && <div className="family-form-page"><button className="back-link" onClick={() => setFamilyTab('home')}><ArrowLeft size={16}/>返回首页</button><div className="family-page-title"><div className="eyebrow">REQUEST TRACKING</div><h1>查询预约进度</h1><p>请输入预约编号及预留手机号后四位进行查询。</p></div><form className="family-form lookup-form" onSubmit={lookupAppointment}><label>预约编号<input required value={lookupId} onChange={e => setLookupId(e.target.value)} placeholder="例如：XY20261204-001"/></label><label>预留手机号后四位<input required maxLength={4} inputMode="numeric" pattern="[0-9]{4}" value={lookupPhone} onChange={e => setLookupPhone(e.target.value)} placeholder="请输入后四位数字"/></label><button className="btn btn-primary family-submit" type="submit">查询进度<ArrowRight size={17}/></button><div className="demo-hint">演示查询：A001 对应编号 XY20261204-001，手机号后四位 1234。</div></form>
         {lookupResult === false && <div className="lookup-error"><AlertCircle size={17}/>未找到匹配记录，请核对预约编号和手机号后四位。</div>}
         {activeLookup && <div className="lookup-result"><div className="lookup-result-head"><div><span>预约编号</span><strong>{activeLookup.id}</strong></div><span className={`public-status-tag ${activeLookup.status === '已确认' ? 'success' : activeLookup.status === '已取消' ? 'muted' : 'progress'}`}>{activeLookup.publicStatus}</span></div>{activeLookup.confirmedTime&&activeLookup.status==='已确认'&&<div className="public-status-box"><span>确认安排</span><strong>{activeLookup.counselor} · {activeLookup.confirmedTime}</strong></div>}<div className="current-public-status"><span>当前进度</span><strong>{activeLookup.publicStatus}</strong><p>{activeLookup.status === '已确认' ? '请按照工作人员电话告知的安排参加服务。' : activeLookup.status === '已取消' ? '原预约已结束。如仍有预约需求，可以重新提交预约意向。' : '工作人员将通过预留电话与您联系，请留意来电。'}</p></div><div className="public-progress-card">{getFamilyProgress(activeLookup).map((step, i) => <div className={`progress-line ${step.done ? '' : 'inactive'} ${step.current ? 'current' : ''}`} key={i}><span className={step.done ? 'progress-check' : 'progress-hollow'}>{step.done && <Check size={13}/>}</span><div><strong>{step.title}</strong><small>{step.detail}</small></div></div>)}</div>{activeLookup.status !== '已取消' && <div className="family-info-note"><Clock3 size={16}/><p>如需调整预约时间，请联系工作人员。按照当前机构流程，时间变更需要取消原预约并重新提交。</p></div>}{activeLookup.status !== '已取消' && <button className="btn btn-outline full cancel-rebook" onClick={() => setCancelTarget(activeLookup)}>取消原预约并重新提交</button>}{activeLookup.status === '已取消' && <button className="btn btn-primary full" onClick={() => openRebookForm(activeLookup)}>重新提交预约意向</button>}</div>}
@@ -776,7 +711,7 @@ function App() {
     <header className="topbar"><div className="topbar-brand"><div className="brand-mark"><HeartHandshake size={20}/></div><div><strong>心能源</strong><span>预约协同平台</span></div></div><div className="topbar-right"><button className="mode-switch" onClick={()=>setMode('entry')}>选择工作身份</button><button className="mode-switch" onClick={()=>setMode('counselor')}>咨询师端</button><span className="demo-label"><span/>v0.7 · 时间表优化</span><button className="mode-switch" onClick={() => {setMode(mode === 'staff' ? 'family' : 'staff'); if (mode === 'staff') setFamilyTab('home');}}>{mode === 'staff' ? <><Smartphone size={16}/>家庭端预览</> : <><LayoutDashboard size={16}/>工作人员端</>}</button><button className="mode-switch" onClick={()=>{if(window.confirm('重置全部虚构预约、咨询师资料和邀约？')){localStorage.removeItem('xinyuan-prototype-accounts-v1');setAppointments(normalizedInitialAppointments);setInvitations([]);setCounselors(initialCounselors);setMode('staff');setPage('overview');setDetailTab('overview')}}}>重置演示数据</button><div className="user-avatar" title={workAccount?.name||'演示账号'}>{workAccount?.name?.slice(0,1)||'林'}</div></div></header>
     {mode === 'staff' ? <div className="staff-layout"><aside className="sidebar"><div className="sidebar-label">工作空间</div><button className={`nav-item ${page === 'overview' || page === 'detail' ? 'active' : ''}`} onClick={() => setPage('overview')}><LayoutDashboard size={18}/>预约工作台</button><button className={`nav-item ${page === 'time' ? 'active' : ''}`} onClick={() => setPage('time')}><CalendarClock size={18}/>时间管理</button><button className={`nav-item ${page === 'counselors' ? 'active' : ''}`} onClick={() => setPage('counselors')}><Users size={18}/>咨询师资源</button><div className="sidebar-divider"/><div className="sidebar-label">系统</div><button className="nav-item" onClick={() => notify('设置功能将在后续版本完善')}><Settings size={18}/>系统设置</button><div className="sidebar-bottom"><div className="support-card"><div className="support-icon"><CircleHelp size={17}/></div><strong>需要帮助？</strong><span>查看操作说明与使用规范</span><button onClick={() => notify('本 Demo 暂无完整使用手册')}>查看说明<ArrowRight size={13}/></button></div><div className="profile-row"><div className="profile-avatar">林</div><div><strong>林老师</strong><span>机构工作人员</span></div><MoreHorizontal size={18}/></div></div></aside><main className="main-content"><div className="content-topline"><div className="breadcrumb">工作空间 <ChevronRight size={13}/> {page === 'counselors' ? '咨询师资源' : page === 'time' ? '时间管理' : page === 'detail' ? '预约工作台 / 预约详情' : '预约工作台'}</div><div className="topline-right"><span><span className="online-dot"/>系统运行正常</span><button className="icon-button" onClick={() => notify('目前没有新的系统通知')}><Bell size={17}/><i/></button></div></div>
       {page === 'overview' && renderOverview()}
-      {page === 'detail' && <><div className="page-intro detail-page-intro"><div><button className="back-link desktop-back" onClick={() => setPage('overview')}><ArrowLeft size={15}/>返回预约列表</button><div className="eyebrow">APPOINTMENT / DETAIL</div><h1>预约处理详情 · {selected.shortId}</h1><p>在当前预约内完成需求核实、咨询师匹配、邀约与后续确认。</p></div><button className="btn btn-outline" onClick={() => notify('已生成演示用预约摘要')}><FileText size={16}/>导出摘要</button></div><div className="detail-workspace-tabs"><button className={detailTab==='overview'?'active':''} onClick={()=>setDetailTab('overview')}>处理概况</button><button className={detailTab==='matching'?'active':''} onClick={()=>{setMatchAppointmentId(selected.id);setMatchNeed(selected.serviceNeed||'');setMatchAge(selected.age||'');setMatchFormat(selected.serviceFormat&&selected.serviceFormat!=='待确认'?selected.serviceFormat:'线下');setDetailTab('matching')}}>咨询师匹配</button><button className={detailTab==='history'?'active':''} onClick={()=>setDetailTab('history')}>预约历史</button></div>{detailTab==='overview'?renderStaffDetail():detailTab==='matching'?<StaffMatching draftState={matchingDrafts[selected.id]} onDraftChange={draft=>setMatchingDrafts(prev=>({...prev,[selected.id]:draft}))} candidateIds={(selected.candidateShortlist||[]).map(c=>c.counselor)} key={selected.id} initialId={selected.id} lockAppointment requests={[{id:selected.id,shortId:selected.shortId,status:selected.status,age:selected.age,serviceNeed:selected.serviceNeed,serviceFormat:selected.serviceFormat,preferredSlots:selected.preferredSlots}]} counselors={counselors} overlaps={counselorTimeMatches} onDetail={()=>setDetailTab('overview')} onSave={(id,cid,payload)=>{updateAppointment(id,a=>({...a,age:payload.age,serviceNeed:payload.need,serviceFormat:payload.format,candidateShortlist:[...(a.candidateShortlist||[]).filter(c=>c.counselor!==cid),{counselor:cid,timeOptions:payload.slots,criteria:{age:payload.age,serviceNeed:payload.need,format:payload.format},status:'待工作人员电话联系'}],matchingRecords:[...(a.matchingRecords||[]),{counselor:cid,timeOptions:payload.slots,status:'待工作人员电话联系'}],logs:[...a.logs,{time:'刚刚',type:'专业匹配候选名单',result:'工作人员将咨询师 '+cid+' 加入候选名单，尚未发送邀约。'}]}));notify('已加入候选名单；可在时间管理中查看交集并发出邀约')}}/>:renderHistory()}</>}
+      {page === 'detail' && <><div className="page-intro detail-page-intro"><div><button className="back-link desktop-back" onClick={() => setPage('overview')}><ArrowLeft size={15}/>返回预约列表</button><div className="eyebrow">APPOINTMENT / DETAIL</div><h1>预约处理详情 · {selected.shortId}</h1><p>在同一条预约内审核脱敏、手动发群、登记认领，并人工确认最终安排。</p></div><button className="btn btn-outline" onClick={() => notify('已生成演示用预约摘要')}><FileText size={16}/>导出摘要</button></div><div className="detail-workspace-tabs"><button className={detailTab!=='history'?'active':''} onClick={()=>setDetailTab('overview')}>审核与群发认领</button><button className={detailTab==='history'?'active':''} onClick={()=>setDetailTab('history')}>预约历史</button></div>{detailTab==='history'?renderHistory():renderStaffDetail()}</>}
       {page === 'time' && <TimeManagement appointments={appointments} counselors={counselors} invitations={invitations} setInvitations={setInvitations} selectedId={timeTargetId} onOpenAppointment={id=>{setSelectedId(id);setDetailTab('overview');setPage('detail')}} onUpdateAppointment={updateAppointment} notify={notify}/>}
       {page === 'counselors' && <CounselorDirectory counselors={counselors} onMatch={()=>openMatching(selected.id)}/>}
       <footer className="app-footer"><span>心能源预约协同平台 · Prototype v0.7</span><span>请勿录入真实个案信息</span></footer></main></div> : mode==='counselor'?<CounselorPortal counselorId={counselorId} setCounselorId={setCounselorId} counselors={counselors} setCounselors={setCounselors} invitations={invitations} setInvitations={setInvitations} appointments={appointments} notify={notify} onReply={(id,cid,status)=>updateAppointment(id,a=>({...a,logs:[...a.logs,{time:'刚刚',type:'咨询师邀约回复',result:`咨询师 ${cid} 回复：${status}`}],nextAction:status==='愿意承接'?'咨询师已反馈承接意向，工作人员需核对时间并与家庭确认':'咨询师暂无法承接，请继续联系其他候选人'}))}/>: <div className="family-preview-wrap"><div className="preview-label"><Smartphone size={14}/>家庭端移动体验预览 <span>响应式 H5</span></div>{renderFamily()}</div>}

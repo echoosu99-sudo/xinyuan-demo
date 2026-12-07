@@ -134,7 +134,8 @@ export default function TimeManagement({
       add(w.date, { id: `appt-${a.id}`, type: a.status === '已确认' ? 'confirmed' : 'pending', appointmentId: a.id, start: w.start, end: w.end, title: `${a.shortId} ${a.status === '已确认' ? '已确认' : '待确认'}`, subtitle: a.confirmedCounselor || a.counselor || '咨询师待定' });
     });
 
-    invitations.filter(i => i.status === '愿意承接' && i.slot).forEach(i => {
+    appointments.filter(a=>!['已取消','已确认'].includes(a.status)).forEach(a=>(a.groupClaims||[]).forEach(c=>{if(!map[c.date]||(counselorFilter!=='全部咨询师'&&c.counselorId!==counselorFilter))return;add(c.date,{id:'group-'+c.id,type:'invite',appointmentCode:a.shortId,appointmentId:a.id,counselorId:c.counselorId,start:c.start,end:c.end,title:a.shortId+' · 认领待确认',subtitle:c.counselorId})}));
+    invitations.filter(i => !appointments.find(a=>a.id===i.appointmentId)?.groupPosts?.length && i.status === '愿意承接' && i.slot).forEach(i => {
       if(['已取消','已确认'].includes(appointments.find(a=>a.id===i.appointmentId)?.status))return; const w = parseExactWindow(i.slot);
       if (!w || !map[w.date]) return;
       if (counselorFilter !== '全部咨询师' && i.counselorId !== counselorFilter) return;
@@ -241,27 +242,7 @@ export default function TimeManagement({
               <div className="tm-time-pair"><label>开始<input type="time" value={w.start} onChange={e => updateDraftWindow(i, { start: e.target.value })}/></label><label>结束<input type="time" value={w.end} onChange={e => updateDraftWindow(i, { end: e.target.value })}/></label></div>
             </div>)}</div> : <div className="tm-no-family-windows">家庭尚未提供可接受时间。工作人员可在电话沟通后添加。</div>}
             <div className="tm-window-actions"><button className="btn btn-outline btn-sm" onClick={addDraftWindow}><Plus size={13}/>添加时间</button><button className="btn btn-primary btn-sm" onClick={saveWindows}>保存时间</button></div>
-            <div className="tm-candidate-quick-list">
-              <div className="tm-family-edit-head"><strong>已选候选咨询师</strong><small>{candidates.length} 位</small></div>
-              {candidates.length ? candidates.map(c => {
-                const common = getIntersections({ ...target, preferredWindows: draftWindows }, c);
-                const reply = inviteRows.find(i => i.counselorId === c.id);
-                return <div className="tm-quick-candidate" key={c.id}><div><strong>{c.id}</strong><span>{common.length ? common.map(formatWindow).join('；') : '暂无时间交集'}</span></div><small className={reply?.status === '愿意承接' ? 'accepted' : ''}>{reply?.status || '待邀约'}</small></div>;
-              }) : <div className="tm-no-family-windows">尚未完成人工筛选。<button className="tm-text-link" onClick={() => onOpenAppointment?.(target.id)}>进入预约详情，筛选咨询师 <ArrowUpRight size={13}/></button></div>}
-            </div>
-            {candidates.length > 0 && <details className="tm-invite-details" open={showInvitePanel} onToggle={e => setShowInvitePanel(e.currentTarget.open)}>
-              <summary>发送邀约与查看回复</summary>
-              <StaffInvites
-                appointment={inviteAppointment}
-                counselors={counselors}
-                invitations={invitations}
-                setInvitations={setInvitations || (() => {})}
-                overlaps={overlaps}
-                notify={notify}
-                onSent={handleInviteSent}
-                confirm={confirmInvitation}
-              />
-            </details>}
+            <div className="tm-candidate-quick-list"><h3>微信群认领回复</h3>{(target.groupClaims||[]).map(c=><div className="tm-quick-candidate" key={c.id}><div><strong>{c.counselorId}</strong><span>{c.date} {c.start}–{c.end}</span></div><small>{c.status}</small></div>)}{!target.groupClaims?.length&&<p className="tm-no-family-windows">尚未登记微信群认领回复。</p>}<button className="tm-text-link" onClick={()=>onOpenAppointment?.(target.id)}>进入预约详情，审核发群与登记认领 <ArrowUpRight size={13}/></button></div>
             <div className="tm-privacy-note">时间交集仅供工作人员参考。家庭时间变化后需重新核对候选咨询师反馈；已确认预约不在此处直接修改。</div>
           </> : <div className="tm-no-family-windows">当前没有待协调预约。</div>}
         </section>
